@@ -1,0 +1,2 @@
+backend/sandbox_runner.sh text eol=lf
+backend/security_gate.sh text eol=lf
