@@ -15,6 +15,20 @@ const EXIT_LABEL = { 10: 'Docker build', 11: 'network/Docker infrastructure', 20
 const getCodexTimeoutMs = () => Number(process.env.CODEX_TIMEOUT_MS) || DEFAULT_CODEX_TIMEOUT_MS;
 const getSandboxPath = () => process.env.SANDBOX_RUNNER || path.join(__dirname, 'sandbox_runner.sh');
 const getGatePath = () => process.env.SECURITY_GATE || path.join(__dirname, 'security_gate.sh');
+const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function removeTempFile(file) {
+  for (let attempt = 0; attempt < 6; attempt++) {
+    try {
+      fs.unlinkSync(file);
+      return;
+    } catch (error) {
+      if (error.code === 'ENOENT') return;
+      if (!['EBUSY', 'EPERM', 'EACCES'].includes(error.code) || attempt === 5) return;
+      await wait(100 * (attempt + 1));
+    }
+  }
+}
 
 // --approve-for-me selects the workspace-write sandbox itself; the CLI rejects
 // combining it with an explicit --sandbox option.
@@ -148,7 +162,9 @@ async function runLoop({ runId, repoDir, emit, initialCode, initialLogs }) {
         rootCause = mask(fs.readFileSync(lastMsgFile, 'utf8').trim());
       }
     } finally {
-      fs.rmSync(lastMsgFile, { force: true });
+      // Windows scanners can briefly hold the CLI output file after the child
+      // exits. Retry cleanup, but never discard a successful repair over it.
+      await removeTempFile(lastMsgFile);
     }
     if (c.code === 124) {
       lastCode = 30; lastLogs = `Codex did not finish within ${codexTimeoutMs / 1000} s.\n${tail(c.out, 20)}`;
