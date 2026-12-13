@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#080c13">
+  <title>ProofLoop — Three minute pitch</title>
+  <style>
+    :root{color-scheme:dark;--bg:#080c13;--panel:#111a25;--line:#29384a;--text:#f0f5fb;--muted:#a1afbe;--mint:#63e2bd;--blue:#9bb8ff;--amber:#f2bd66;--red:#ff828c;--mono:"Cascadia Code",Consolas,monospace;--head:"Segoe UI",Inter,system-ui,sans-serif}
+    *{box-sizing:border-box}
+    body{min-width:320px;min-height:100vh;margin:0;background:radial-gradient(ellipse at 80% 9%,rgba(50,116,131,.19),transparent 34rem),var(--bg);color:var(--text);font-family:var(--head)}
+    button,a{font:inherit}
+    button:focus-visible,a:focus-visible{outline:2px solid var(--mint);outline-offset:3px}
+    .toolbar{position:fixed;inset:0 0 auto;z-index:10;display:flex;align-items:center;gap:10px;min-height:63px;padding:0 clamp(14px,4vw,52px);border-bottom:1px solid rgba(150,177,204,.14);background:rgba(8,12,19,.92);backdrop-filter:blur(15px)}
+    .brand{display:flex;align-items:center;gap:9px;margin-right:auto;color:#eef4fa;font-size:13px;font-weight:700;text-decoration:none}
+    .mark{width:29px;height:29px;display:grid;place-items:center;border:1px solid rgba(99,226,189,.4);border-radius:9px;color:var(--mint);background:rgba(99,226,189,.08)}
+    .toolbar button,.toolbar a.action{min-height:31px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid #304055;border-radius:7px;color:#c3cfdb;background:#121b27;font-size:9px;font-weight:650;text-decoration:none;cursor:pointer}
+    .toolbar button:hover,.toolbar a.action:hover{border-color:var(--mint);color:white}
+    .toolbar button.primary{border-color:rgba(99,226,189,.45);color:#071a15;background:#63e2bd}
+    .slide-count{min-width:46px;color:#91a1b4;text-align:center;font:9px var(--mono)}
+    .clock{min-width:48px;color:var(--mint);font:600 11px var(--mono);text-align:center}
+    .record-status{position:fixed;top:74px;right:clamp(12px,4vw,48px);z-index:15;max-width:min(390px,calc(100% - 24px));padding:10px 13px;border:1px solid rgba(242,189,102,.4);border-radius:8px;color:#f6dba8;background:#382b17;font-size:10px;box-shadow:0 10px 36px rgba(0,0,0,.3)}
+    .stage{width:min(1280px,calc(100vw - 32px));aspect-ratio:16/9;min-height:500px;max-height:calc(100vh - 115px);margin:88px auto 18px;position:relative;overflow:hidden;border:1px solid rgba(150,177,204,.19);border-radius:17px;background:linear-gradient(145deg,#101923,#0a1119 75%);box-shadow:0 25px 80px rgba(0,0,0,.35)}
+    .slide{position:absolute;inset:0;display:none;grid-template-rows:auto 1fr auto;padding:clamp(28px,5vw,70px);overflow:hidden}
+    .slide.active{display:grid;animation:rise .25s ease both}
+    .slide:before{content:"";position:absolute;width:40%;height:60%;right:-10%;top:-15%;border-radius:50%;background:radial-gradient(circle,rgba(71,170,152,.1),transparent 68%);pointer-events:none}
+    .slide-head{position:relative;z-index:1;display:flex;align-items:center;gap:10px;color:#a2b4c7;font:500 9px var(--mono);letter-spacing:.12em;text-transform:uppercase}
+    .slide-head:before{content:"";width:18px;height:1px;background:var(--mint)}
+    .slide-content{position:relative;z-index:1;align-self:center}
+    .slide-foot{position:relative;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:18px;padding-top:14px;border-top:1px solid rgba(155,180,205,.14);color:#76879a;font:8px var(--mono)}
+    .slide-foot strong{color:#b4c5d3;font-weight:500}
+    h1,h2,h3,p{margin-top:0}
+    h1{max-width:800px;margin-bottom:21px;color:#f2f6fb;font-size:clamp(42px,6.2vw,83px);line-height:.99;letter-spacing:-.065em}
+    h1 em{color:var(--mint);font-style:normal}
+    h2{margin-bottom:16px;color:#eff5fb;font-size:clamp(27px,3.2vw,43px);line-height:1.05;letter-spacing:-.045em}
+    h3{margin-bottom:8px;color:#e3edf4;font-size:clamp(13px,1.45vw,18px);letter-spacing:-.02em}
+    .lead{max-width:750px;color:#a8b6c5;font-size:clamp(13px,1.45vw,18px);line-height:1.55}
+    .micro{color:#788a9d;font:9px var(--mono);letter-spacing:.06em;text-transform:uppercase}
+    .mint{color:var(--mint)}
+    .problem-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:30px}
+    .problem-card{min-height:118px;padding:17px 18px;border:1px solid var(--line);border-radius:11px;background:rgba(20,30,43,.68)}
+    .problem-card .number{display:block;margin-bottom:15px;color:var(--mint);font:10px var(--mono)}
+    .problem-card strong{display:block;color:#e8eff6;font-size:clamp(14px,1.7vw,21px)}
+    .problem-card p{max-width:420px;margin:7px 0 0;color:#9aaaba;font-size:clamp(10px,1vw,13px);line-height:1.5}
+    .pipeline{display:grid;grid-template-columns:repeat(6,1fr);gap:8px;margin:28px 0 21px}
+    .pipe-step{position:relative;min-height:111px;padding:14px 11px;border:1px solid var(--line);border-radius:10px;background:rgba(17,27,39,.88)}
+    .pipe-step:not(:last-child):after{content:"›";position:absolute;top:39px;right:-10px;z-index:2;color:var(--mint);font-size:18px}
+    .pipe-step b{display:grid;place-items:center;width:27px;height:27px;margin-bottom:12px;border:1px solid rgba(99,226,189,.25);border-radius:8px;color:var(--mint);background:rgba(99,226,189,.07);font:10px var(--mono)}
+    .pipe-step strong{display:block;color:#dae5ee;font-size:clamp(9px,1vw,12px)}
+    .pipe-step small{display:block;margin-top:6px;color:#8595a7;font-size:clamp(8px,.85vw,10px);line-height:1.4}
+    .loop-note{display:flex;align-items:center;gap:11px;color:#8fa1b4;font-size:11px}
+    .loop-note span{height:1px;flex:1;background:linear-gradient(90deg,rgba(99,226,189,.45),transparent)}
+    .demo-cue{display:flex;align-items:center;justify-content:space-between;gap:18px;margin-top:19px;padding:13px 15px;border:1px solid rgba(99,226,189,.25);border-radius:9px;background:rgba(19,50,46,.34)}
+    .demo-cue p{margin:0;color:#bed3d2;font-size:10px;line-height:1.45}
+    .demo-cue strong{color:var(--mint)}
+    .demo-cue a{flex:0 0 auto;padding:8px 11px;border:1px solid rgba(99,226,189,.4);border-radius:6px;color:#092019;background:var(--mint);font-size:9px;font-weight:700;text-decoration:none}
+    .guardrails{display:grid;grid-template-columns:repeat(2,1fr);gap:11px;margin-top:23px}
+    .guardrail{display:flex;align-items:flex-start;gap:12px;padding:14px;border:1px solid var(--line);border-radius:10px;background:rgba(18,28,41,.7)}
+    .guardrail .icon{width:27px;height:27px;flex:0 0 auto;display:grid;place-items:center;border:1px solid rgba(99,226,189,.24);border-radius:8px;color:var(--mint);background:rgba(99,226,189,.07);font:11px var(--mono)}
+    .guardrail strong{display:block;color:#e4edf5;font-size:11px}
+    .guardrail p{margin:5px 0 0;color:#8d9fb1;font-size:9px;line-height:1.45}
+    .metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:22px 0 15px}
+    .metric{padding:17px;border:1px solid var(--line);border-radius:10px;background:rgba(18,28,41,.75)}
+    .metric .label{color:#8294a7;font:9px var(--mono);text-transform:uppercase}
+    .metric strong{display:block;margin:9px 0 3px;color:#edf4fb;font-size:clamp(24px,3vw,39px);letter-spacing:-.05em}
+    .metric small{color:#92a3b5;font-size:9px}
+    .target-tag{display:inline-block;margin-top:12px;padding:5px 7px;border:1px solid rgba(99,226,189,.23);border-radius:5px;color:var(--mint);font:8px var(--mono)}
+    .pending-data{display:flex;align-items:center;gap:10px;margin-top:12px;padding:10px 12px;border:1px dashed rgba(242,189,102,.37);border-radius:8px;color:#e5c98f;background:rgba(70,50,19,.15);font-size:10px}
+    .limits{display:grid;grid-template-columns:1.2fr .8fr;gap:18px;align-items:center}
+    .limits-card{padding:19px;border:1px solid var(--line);border-radius:11px;background:rgba(18,28,41,.72)}
+    .limits-card ul{display:grid;gap:9px;margin:0;padding:0;list-style:none}
+    .limits-card li{display:flex;gap:9px;align-items:flex-start;color:#a9b6c4;font-size:10px;line-height:1.45}
+    .limits-card li:before{content:"→";color:var(--mint);font:11px var(--mono)}
+    .closing{display:grid;place-items:center;min-height:210px;border:1px solid rgba(99,226,189,.24);border-radius:13px;text-align:center;background:radial-gradient(circle,rgba(49,131,113,.16),transparent 70%)}
+    .closing strong{display:block;color:var(--mint);font-size:clamp(23px,3vw,38px);letter-spacing:-.04em}
+    .closing span{display:block;margin-top:8px;color:#8ea1b4;font:9px var(--mono);letter-spacing:.12em}
+    .notes{display:none;position:fixed;right:18px;bottom:18px;z-index:12;width:min(340px,calc(100vw - 36px));padding:13px;border:1px solid #394c5f;border-radius:9px;color:#bdcbd8;background:#121c28;box-shadow:0 16px 50px rgba(0,0,0,.45);font-size:10px;line-height:1.5}
+    .notes.show{display:block}
+    .notes strong{display:block;margin-bottom:5px;color:var(--mint)}
+    .controls{width:min(1280px,calc(100vw - 32px));display:flex;align-items:center;justify-content:space-between;gap:14px;margin:0 auto 20px;color:#8292a4}
+    .controls button{min-width:72px;height:32px;border:1px solid #2f4054;border-radius:7px;color:#c7d3df;background:#111a26;font-size:9px;cursor:pointer}
+    .controls button:hover:not(:disabled){border-color:var(--mint);color:white}
+    .controls button:disabled{opacity:.35;cursor:not-allowed}
+    .progress{height:3px;flex:1;overflow:hidden;border-radius:3px;background:#1c2937}
+    .progress span{height:100%;display:block;background:var(--mint);transition:width .2s ease}
+    .hint{font:8px var(--mono);color:#718397}
+    @keyframes rise{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+    @media(max-width:850px){
+      .toolbar{flex-wrap:wrap;gap:6px;padding:9px 12px}
+      .brand{margin-right:auto}
+      .toolbar button,.toolbar a.action{min-height:29px;padding:0 7px;font-size:8px}
+      .stage{min-height:570px;max-height:none;aspect-ratio:auto;margin-top:100px}
+      .slide{position:absolute;min-height:570px;padding:27px 22px}
+      .pipeline{grid-template-columns:repeat(3,1fr)}
+      .pipe-step:not(:last-child):after{display:none}
+      .problem-card{min-height:105px}
+      .limits{grid-template-columns:1fr}
+      .controls{gap:8px}
+      .hint{display:none}
+    }
+    @media(max-width:520px){
+      .toolbar{position:relative;min-height:100px}
+      .brand{width:100%}
+      .stage{width:calc(100vw - 20px);min-height:640px;margin:12px auto}
+      .slide{min-height:640px;padding:23px 17px}
+      .problem-grid,.guardrails{grid-template-columns:1fr}
+      .problem-card{min-height:92px}
+      .metrics{grid-template-columns:1fr}
+      .metric{padding:12px}
+      .metric strong{margin:5px 0 2px;font-size:24px}
+      .target-tag{margin-top:7px}
+      .demo-cue{align-items:flex-start;flex-direction:column}
+      .controls{width:calc(100vw - 20px)}
+      .slide-foot{font-size:7px}
+    }
+    @media print{
+      @page{size:13.333in 7.5in;margin:0}
+      html,body{width:13.333in;background:#080c13!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+      .toolbar,.controls,.notes,.record-status{display:none!important}
+      .stage{width:13.333in;height:7.5in;max-height:none;min-height:0;margin:0;border:0;border-radius:0;box-shadow:none;overflow:visible}
+      .slide,.slide.active{position:relative;inset:auto;width:13.333in;height:7.5in;min-height:0;display:grid!important;padding:.62in .72in;page-break-after:always;break-after:page;animation:none}
+      .slide:last-child{page-break-after:auto;break-after:auto}
+    }
+  </style>
+</head>
+<body>
+  <header class="toolbar">
+    <a class="brand" href="/" aria-label="Return to ProofLoop dashboard"><span class="mark">P</span> ProofLoop · Pitch</a>
+    <span id="clock" class="clock" aria-live="polite">3:00</span>
+    <button id="timerStart" class="primary" type="button">Start 3 min</button>
+    <button id="timerReset" type="button">Reset clock</button>
+    <button id="notesToggle" type="button" aria-pressed="false">Speaker notes</button>
+    <button id="recordButton" type="button">Record backup</button>
+    <button id="printButton" type="button">Save PDF</button>
+    <span id="slideCount" class="slide-count">01 / 05</span>
+  </header>
+
+  <main class="stage" id="stage" aria-label="Five slide pitch deck">
+    <section class="slide active" data-note="30 seconds. State the problem: teams lose time reproducing failures, and an assistant without verification is not enough.">
+      <div class="slide-head">01 · The problem · 0:00–0:30</div>
+      <div class="slide-content">
+        <div class="micro">CI failures slow every team down</div>
+        <h1>AI can suggest a fix.<br><em>Can it prove it?</em></h1>
+        <p class="lead">A failed test or broken container turns into log review, local reproduction, a patch, and another round of checks. The gap is proof.</p>
+        <div class="problem-grid">
+          <article class="problem-card"><span class="number">01 / REACTIVE WORK</span><strong>Find the cause. Rebuild context.</strong><p>Engineers spend time tracing failures before they can even evaluate a fix.</p></article>
+          <article class="problem-card"><span class="number">02 / UNVERIFIED SUGGESTIONS</span><strong>Code without evidence is risk.</strong><p>A chat answer does not show that the build, tests, and security rules passed.</p></article>
+        </div>
+      </div>
+      <div class="slide-foot"><strong>ProofLoop · LoopBreakers</strong><span>Break the failure loop. No proof, no PR.</span></div>
+    </section>
+
+    <section class="slide" data-note="10 seconds. Explain the loop in one breath, then switch to the live dashboard for the 90 second demo.">
+      <div class="slide-head">02 · The product · 0:30–0:40</div>
+      <div class="slide-content">
+        <div class="micro">A bounded repair loop with a human decision</div>
+        <h2>Proof before pull request.</h2>
+        <p class="lead">Codex gets up to three attempts. Each repair has to pass an isolated sandbox and a mechanical security gate before a human reviews the PR.</p>
+        <div class="pipeline">
+          <div class="pipe-step"><b>01</b><strong>Detect</strong><small>Webhook or demo trigger</small></div>
+          <div class="pipe-step"><b>02</b><strong>Diagnose</strong><small>Read failure evidence</small></div>
+          <div class="pipe-step"><b>03</b><strong>Repair</strong><small>Codex · max 3 attempts</small></div>
+          <div class="pipe-step"><b>04</b><strong>Sandbox</strong><small>Build and tests, no network</small></div>
+          <div class="pipe-step"><b>05</b><strong>Security gate</strong><small>Secrets, tests, non-root user</small></div>
+          <div class="pipe-step"><b>06</b><strong>Human review</strong><small>PR · approve or reject</small></div>
+        </div>
+        <div class="demo-cue"><p><strong>LIVE DEMO · 90 seconds</strong><br>Trigger a prepared incident, inspect the repair evidence, then show the human decision.</p><a href="/" target="_blank" rel="noreferrer">Open dashboard ↗</a></div>
+      </div>
+      <div class="slide-foot"><strong>ProofLoop · LoopBreakers</strong><span>Do not claim a result unless the backend reported it.</span></div>
+    </section>
+
+    <section class="slide" data-note="30 seconds. The project uses Docker with network disabled for tests and resource caps. The gate rejects secret patterns and edits to tests. A person always decides whether to merge.">
+      <div class="slide-head">03 · Guardrails · 2:00–2:30</div>
+      <div class="slide-content">
+        <div class="micro">Automation with a clear boundary</div>
+        <h2>Fast feedback.<br><em>Human control.</em></h2>
+        <div class="guardrails">
+          <article class="guardrail"><span class="icon">01</span><div><strong>Isolated test run</strong><p>Docker tests run with no network, 512 MB memory, one CPU, and a 60 second limit.</p></div></article>
+          <article class="guardrail"><span class="icon">02</span><div><strong>Mechanical security gate</strong><p>Rejects hard-coded secrets, unsafe Docker users, and changes to protected tests or CI.</p></div></article>
+          <article class="guardrail"><span class="icon">03</span><div><strong>Bounded attempts</strong><p>At most three repair attempts; failures escalate with logs instead of forcing a broken PR.</p></div></article>
+          <article class="guardrail"><span class="icon">04</span><div><strong>Human makes the merge decision</strong><p>A successful verification opens a PR. Approval and merge remain an explicit human action.</p></div></article>
+        </div>
+      </div>
+      <div class="slide-foot"><strong>Evidence is visible in the dashboard</strong><span>Sandbox · Security Gate · Pull request</span></div>
+    </section>
+
+    <section class="slide" data-note="15 seconds. State only measured numbers from the M4 report. At the time this deck was prepared, the report has no completed values; show the targets as targets.">
+      <div class="slide-head">04 · Results · 2:30–2:45</div>
+      <div class="slide-content">
+        <div class="micro">Measure before making a performance claim</div>
+        <h2>Targets are clear.<br><em>Measurements are pending.</em></h2>
+        <div class="metrics">
+          <article class="metric"><span class="label">Time to verified PR</span><strong>≤ 60 s</strong><small>Target with a warm Docker cache</small><span class="target-tag">TARGET · NOT A RESULT</span></article>
+          <article class="metric"><span class="label">Successful runs</span><strong>≥ 80%</strong><small>Across ten runs and three scenarios</small><span class="target-tag">TARGET · NOT A RESULT</span></article>
+          <article class="metric"><span class="label">Repair attempts</span><strong>≤ 1.5</strong><small>Average attempts on successful runs</small><span class="target-tag">TARGET · NOT A RESULT</span></article>
+        </div>
+        <div class="pending-data">QA values are not yet recorded in the M4 metrics report. Replace these targets with measured values after ten real runs.</div>
+      </div>
+      <div class="slide-foot"><strong>Source: project QA targets</strong><span>No measured performance claim is made here.</span></div>
+    </section>
+
+    <section class="slide" data-note="15 seconds. Be honest about the demo scope and close with the proof-first promise.">
+      <div class="slide-head">05 · Limits and next · 2:45–3:00</div>
+      <div class="slide-content">
+        <div class="limits">
+          <div>
+            <div class="micro">A focused first version</div>
+            <h2>Start narrow.<br><em>Expand with evidence.</em></h2>
+            <p class="lead">The current demo targets a prepared repository and its known failure modes. The security gate is a first barrier, not a complete security audit.</p>
+          </div>
+          <div class="limits-card">
+            <h3>Next steps</h3>
+            <ul>
+              <li>Complete ten-run QA and publish measured metrics.</li>
+              <li>Improve the gate with broader SAST and policy checks.</li>
+              <li>Expand to more repositories and failure types.</li>
+              <li>Keep human review before every merge.</li>
+            </ul>
+          </div>
+        </div>
+        <div class="closing"><div><strong>Break the failure loop.</strong><span>NO PROOF, NO PR.</span></div></div>
+      </div>
+      <div class="slide-foot"><strong>ProofLoop · LoopBreakers</strong><span>Questions?</span></div>
+    </section>
+  </main>
+
+  <aside id="notes" class="notes" aria-live="polite"></aside>
+  <div id="recordStatus" class="record-status" hidden aria-live="polite"></div>
+  <nav class="controls" aria-label="Slide controls">
+    <button id="previous" type="button">← Previous</button>
+    <div class="progress" aria-hidden="true"><span id="progressBar" style="width:20%"></span></div>
+    <span class="hint">← → navigate · N notes · F fullscreen</span>
+    <button id="next" type="button">Next →</button>
+  </nav>
+  <script>
+    (function () {
+      const slides = Array.from(document.querySelectorAll('.slide'));
+      const count = document.getElementById('slideCount');
+      const progress = document.getElementById('progressBar');
+      const previous = document.getElementById('previous');
+      const next = document.getElementById('next');
+      const notes = document.getElementById('notes');
+      const clock = document.getElementById('clock');
+      const recordStatus = document.getElementById('recordStatus');
+      let index = 0;
+      let timerId = null;
+      let remaining = 180;
+      let recording = null;
+
+      function showSlide(nextIndex) {
+        index = Math.max(0, Math.min(slides.length - 1, nextIndex));
+        slides.forEach((slide, i) => slide.classList.toggle('active', i === index));
+        count.textContent = String(index + 1).padStart(2, '0') + ' / ' + String(slides.length).padStart(2, '0');
+        progress.style.width = (((index + 1) / slides.length) * 100) + '%';
+        previous.disabled = index === 0;
+        next.disabled = index === slides.length - 1;
+        notes.innerHTML = '<strong>Speaker note · Slide ' + (index + 1) + '</strong>' + slides[index].dataset.note;
+      }
+
+      function renderClock() {
+        const minutes = Math.floor(remaining / 60);
+        const seconds = remaining % 60;
+        clock.textContent = minutes + ':' + String(seconds).padStart(2, '0');
+      }
+
+      document.getElementById('previous').addEventListener('click', function () { showSlide(index - 1); });
+      document.getElementById('next').addEventListener('click', function () { showSlide(index + 1); });
+      document.getElementById('printButton').addEventListener('click', function () { window.print(); });
+      document.getElementById('timerStart').addEventListener('click', function () {
+        if (timerId) return;
+        timerId = window.setInterval(function () {
+          remaining = Math.max(0, remaining - 1);
+          renderClock();
+          if (remaining === 0) { window.clearInterval(timerId); timerId = null; }
+        }, 1000);
+      });
+      document.getElementById('timerReset').addEventListener('click', function () {
+        window.clearInterval(timerId);
+        timerId = null;
+        remaining = 180;
+        renderClock();
+      });
+      document.getElementById('notesToggle').addEventListener('click', function (event) {
+        const active = notes.classList.toggle('show');
+        event.currentTarget.setAttribute('aria-pressed', String(active));
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'ArrowRight' || event.key === ' ') { event.preventDefault(); showSlide(index + 1); }
+        if (event.key === 'ArrowLeft') { event.preventDefault(); showSlide(index - 1); }
+        if (event.key.toLowerCase() === 'n') { notes.classList.toggle('show'); }
+        if (event.key.toLowerCase() === 'f') {
+          if (!document.fullscreenElement) document.documentElement.requestFullscreen?.();
+          else document.exitFullscreen?.();
+        }
+        if (event.key === 'Home') showSlide(0);
+        if (event.key === 'End') showSlide(slides.length - 1);
+      });
+
+      async function startRecording() {
+        if (!navigator.mediaDevices?.getDisplayMedia || !window.MediaRecorder) {
+          recordStatus.hidden = false;
+          recordStatus.textContent = 'This browser does not support screen capture. Use the system screen recorder for the backup video.';
+          return;
+        }
+        try {
+          const stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 24 }, audio: false });
+          const choices = ['video/mp4;codecs=avc1.42E01E', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];
+          const mimeType = choices.find(function (type) { return MediaRecorder.isTypeSupported(type); });
+          const chunks = [];
+          recording = new MediaRecorder(stream, mimeType ? { mimeType: mimeType } : undefined);
+          recordStatus.hidden = false;
+          recordStatus.textContent = 'Recording screen. Run the live demo now; capture stops automatically after 90 seconds.';
+          recording.ondataavailable = function (event) { if (event.data && event.data.size) chunks.push(event.data); };
+          recording.onstop = function () {
+            const type = mimeType || 'video/webm';
+            const extension = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+            const blob = new Blob(chunks, { type: type });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = 'proofloop-backup.' + extension;
+            link.click();
+            window.setTimeout(function () { URL.revokeObjectURL(link.href); }, 30000);
+            stream.getTracks().forEach(function (track) { track.stop(); });
+            recordStatus.textContent = 'Recording downloaded as ' + extension.toUpperCase() + '. If this was a replay, label it as simulated.';
+            recording = null;
+          };
+          recording.start(1000);
+          window.setTimeout(function () { if (recording && recording.state === 'recording') recording.stop(); }, 90000);
+          stream.getVideoTracks()[0]?.addEventListener('ended', function () {
+            if (recording && recording.state === 'recording') recording.stop();
+          }, { once: true });
+        } catch (error) {
+          recordStatus.hidden = false;
+          recordStatus.textContent = error.name === 'NotAllowedError'
+            ? 'Screen sharing was cancelled. The backup recording has not started.'
+            : 'Could not start screen capture: ' + error.message;
+        }
+      }
+      document.getElementById('recordButton').addEventListener('click', startRecording);
+      showSlide(0);
+      renderClock();
+    }());
+  </script>
+</body>
+</html>
