@@ -21,6 +21,25 @@ export function latestEvent(events = [], predicate) {
   return null;
 }
 
+export function parseVoiceDecision(transcript) {
+  const answer = String(transcript || '').trim().toLowerCase().replace(/[.!?]+$/, '').trim();
+  if (answer === 'approve') return 'approve';
+  if (answer === 'reject') return 'reject';
+  return null;
+}
+
+export function canReviewRepair(events = [], prUrl = '', mode = 'live') {
+  if (mode !== 'live' || !prUrl) return false;
+  const tests = latestEvent(events, (event) => event.step === 'testing');
+  const gate = latestEvent(events, (event) => event.step === 'security_check');
+  const terminal = latestEvent(events, (event) => event.step === 'pr_opened' || event.step === 'failed');
+  return tests?.status === 'success'
+    && gate?.status === 'success'
+    && terminal?.step === 'pr_opened'
+    && terminal.status === 'success'
+    && terminal.prUrl === prUrl;
+}
+
 export function deriveVerification(events = []) {
   const initial = events.find((event) => event.step === 'diagnosing' && event.logs) || null;
   const tests = latestEvent(events, (event) => event.step === 'testing') || null;

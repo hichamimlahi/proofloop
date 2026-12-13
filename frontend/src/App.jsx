@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { API_URL, setDemoToken as configureDemoToken, approve, getHealth, getRuns, reject, trigger } from './api';
 import { MOCK_RUN } from './mock';
-import { formatDuration, formatTimestamp } from './lib/runData';
+import { canReviewRepair, formatDuration, formatTimestamp, latestEvent } from './lib/runData';
 import { useRunEvents } from './useRunEvents';
 import ActionBar from './components/ActionBar';
 import AttemptPanel from './components/AttemptPanel';
@@ -140,6 +140,8 @@ export default function App() {
   const prUrl = mode === 'live' && !prDecision
     ? [...events].reverse().find((event) => event.prUrl)?.prUrl || ''
     : '';
+  const prOpenedEvent = latestEvent(events, (event) => event.step === 'pr_opened');
+  const reviewAllowed = canReviewRepair(events, prUrl, mode);
   const connection = health.ok
     ? { status: socketState === 'connected' ? 'connected' : socketState === 'error' ? 'error_connection' : socketState, label: socketState === 'connected' ? 'Live stream connected' : 'Backend is reachable' }
     : { status: health.loading ? 'connecting' : 'disconnected', label: health.loading ? 'Checking backend' : 'Backend offline' };
@@ -382,6 +384,8 @@ export default function App() {
                   backendBusy={Boolean(health.busy || isRunning)}
                   requestBusy={requestBusy}
                   prUrl={prUrl}
+                  repairExplanation={prOpenedEvent?.explanation || ''}
+                  reviewAllowed={reviewAllowed}
                   mode={mode}
                   onTrigger={handleTrigger}
                   onDecision={handleDecision}

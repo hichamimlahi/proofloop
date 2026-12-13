@@ -104,6 +104,7 @@ async function pipeline({ runId, scenario, branch, source }) {
   const emit = (partial) => {
     const event = { runId, step: 'detected', attempt: 0, maxAttempts: 3, status: 'running', message: '', logs: '', diff: '', prUrl: '', timestamp: new Date().toISOString(), ...partial };
     for (const field of ['message', 'logs', 'diff']) event[field] = bounded(mask(event[field] || ''));
+    if (typeof event.explanation === 'string') event.explanation = bounded(mask(event.explanation));
     events.push(event);
     io.emit('run:event', event);
   };
@@ -134,7 +135,7 @@ async function pipeline({ runId, scenario, branch, source }) {
     saveRun({ runId, scenario, source, status, attempts,
       startedAt: new Date(started).toISOString(), endedAt: new Date(persistedAt).toISOString(),
       durationSec: Math.round((persistedAt - started) / 100) / 10, prUrl, events });
-    emit({ step: 'pr_opened', attempt: result.attempts, status: 'success', prUrl, diff: result.diff, message: 'Pull request opened and waiting for human review' });
+    emit({ step: 'pr_opened', attempt: result.attempts, status: 'success', prUrl, diff: result.diff, explanation: result.rootCause, message: 'Pull request opened and waiting for human review' });
   } catch (error) {
     emit({ step: 'failed', status: 'error', message: 'Erreur interne : ' + mask(error.message || error) });
   } finally {

@@ -2,9 +2,11 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyRunEvent,
+  canReviewRepair,
   calculateMetrics,
   deriveVerification,
   formatDuration,
+  parseVoiceDecision,
 } from '../src/lib/runData.js';
 
 test('run events append to the active run and reset when a new run starts', () => {
@@ -67,4 +69,34 @@ test('unknown durations are displayed as unknown', () => {
   assert.equal(formatDuration(null), '—');
   assert.equal(formatDuration(undefined), '—');
   assert.equal(formatDuration(52), '52s');
+});
+
+test('voice decisions accept only exact approve or reject commands', () => {
+  assert.equal(parseVoiceDecision('Approve.'), 'approve');
+  assert.equal(parseVoiceDecision(' REJECT '), 'reject');
+  assert.equal(parseVoiceDecision('I approve'), null);
+  assert.equal(parseVoiceDecision('approve or reject'), null);
+  assert.equal(parseVoiceDecision(''), null);
+});
+
+test('voice review requires a live PR and successful tests and security gate', () => {
+  const prUrl = 'https://github.com/example/repo/pull/1';
+  const passed = [
+    { step: 'testing', status: 'success' },
+    { step: 'security_check', status: 'success' },
+    { step: 'pr_opened', status: 'success', prUrl },
+  ];
+  assert.equal(canReviewRepair(passed, prUrl), true);
+  assert.equal(canReviewRepair(passed, prUrl, 'replay'), false);
+  assert.equal(canReviewRepair(passed, ''), false);
+  assert.equal(canReviewRepair([
+    ...passed.slice(0, 1),
+    { step: 'testing', status: 'error' },
+    ...passed.slice(1),
+  ], prUrl), false);
+  assert.equal(canReviewRepair([
+    passed[0],
+    { step: 'security_check', status: 'error' },
+    passed[2],
+  ], prUrl), false);
 });
