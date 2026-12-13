@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { precheck, runLoop } = require('../backend/agent_loop');
+const { precheck, runLoop, filterLogsForCodex } = require('../backend/agent_loop');
 
 function createTempGitRepo(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'proofloop-test-repo-'));
@@ -49,6 +49,37 @@ function withEnv(t, overrides) {
     }
   });
 }
+
+test('filterLogsForCodex keeps chronological three-line context, merges overlaps, and redacts secrets', (t) => {
+  const token = 'ghp_' + 'x'.repeat(24);
+  withEnv(t, { GH_TOKEN: token });
+  const lines = Array.from({ length: 24 }, (_, index) => `line ${index + 1}`);
+  lines[5] = 'FAIL tests/app.test.js';
+  lines[6] = `credential: ${token}`;
+  lines[8] = 'TypeError: expected a value';
+  lines[19] = '    at runCase (src/test.js:3:4)';
+
+  const result = filterLogsForCodex(lines.join('\n'));
+  const expected = [...lines.slice(2, 12), ...lines.slice(16, 23)]
+    .map((line) => line.replace(token, '***')).join('\n');
+  assert.equal(result.logs, expected);
+  assert.equal(result.stats.originalLineCount, 24);
+  assert.equal(result.stats.filteredLineCount, 17);
+  assert.equal(result.stats.usedFallback, false);
+  assert.ok(result.stats.reductionPercent > 0);
+  assert.equal(result.logs.includes(token), false);
+});
+
+test('filterLogsForCodex falls back to the existing bounded 50-line tail when no signal is found', () => {
+  const input = Array.from({ length: 55 }, (_, index) => `ordinary line ${index + 1}`).join('\n');
+  const result = filterLogsForCodex(input);
+  assert.equal(result.logs.split('\n').length, 50);
+  assert.match(result.logs, /^ordinary line 6\n/);
+  assert.match(result.logs, /ordinary line 55$/);
+  assert.equal(result.stats.originalLineCount, 55);
+  assert.equal(result.stats.filteredLineCount, 50);
+  assert.equal(result.stats.usedFallback, true);
+});
 
 test('precheck returns 0 when sandbox and gate pass', async (t) => {
   const repoDir = createTempGitRepo(t);
@@ -160,7 +191,18 @@ test('runLoop handles demo/bug-security (attempt 1 gate fail -> attempt 2 reinje
       const path = require('node:path');
       const df = fs.readFileSync(path.join(process.argv[2], 'Dockerfile'), 'utf8');
       if (!df.includes('USER node')) {
+        console.log('gate preamble omitted 1');
+        console.log('gate preamble omitted 2');
+        console.log('gate preamble omitted 3');
+        console.log('gate preamble omitted 4');
+        console.log('gate context before 3');
+        console.log('gate context before 2');
+        console.log('gate context before 1');
         console.log('[GATE] VIOLATION: missing USER node in Dockerfile');
+        console.log('gate context after 1');
+        console.log('gate context after 2');
+        console.log('gate context after 3');
+        console.log('gate footer omitted');
         process.exit(40);
       }
       console.log('gate ok');
@@ -191,11 +233,13 @@ test('runLoop handles demo/bug-security (attempt 1 gate fail -> attempt 2 reinje
     CODEX_BIN: mocks.codexPath,
   });
 
+  const initialLogs = Array.from({ length: 30 }, (_, index) => `initial debug ${index + 1}`);
+  initialLogs[14] = 'FAIL applyDiscount';
   const res = await runLoop({
     runId: 't-sec',
     repoDir,
     initialCode: 20,
-    initialLogs: 'FAIL applyDiscount',
+    initialLogs: initialLogs.join('\n'),
     emit: () => {},
   });
 
@@ -205,8 +249,13 @@ test('runLoop handles demo/bug-security (attempt 1 gate fail -> attempt 2 reinje
   assert.match(res.diff, /USER node/);
   const prompts = JSON.parse(fs.readFileSync(promptsFile, 'utf8'));
   assert.equal(prompts.length, 2);
+  assert.match(prompts[0], /FAIL applyDiscount/);
+  assert.doesNotMatch(prompts[0], /initial debug 1(?:\n|$)/);
   assert.match(prompts[1], /Failure type: Security Gate \(exit code 40\)/);
   assert.match(prompts[1], /\[GATE\] VIOLATION: missing USER node/);
+  assert.match(prompts[1], /gate context before 3/);
+  assert.doesNotMatch(prompts[1], /gate preamble omitted/);
+  assert.doesNotMatch(prompts[1], /gate footer omitted/);
 });
 
 test('runLoop fails immediately without loop on Codex configuration/auth error', async (t) => {
