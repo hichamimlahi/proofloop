@@ -1,11 +1,18 @@
 export const API_URL = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/+$/, '');
-export const DEMO_TOKEN = (import.meta.env.VITE_DEMO_TOKEN || '').trim();
-export const TOKEN_READY = DEMO_TOKEN.length >= 12;
+let demoToken = '';
+
+export function setDemoToken(value) {
+  demoToken = String(value || '').trim();
+}
+
+export function getDemoToken() {
+  return demoToken;
+}
 
 async function request(path, options = {}) {
   const headers = { Accept: 'application/json', ...(options.headers || {}) };
   if (options.body) headers['Content-Type'] = 'application/json';
-  if (DEMO_TOKEN) headers['X-Demo-Token'] = DEMO_TOKEN;
+  if (demoToken) headers['X-Demo-Token'] = demoToken;
 
   let response;
   try {

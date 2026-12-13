@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
-import { API_URL } from './api';
+import { API_URL, getDemoToken } from './api';
 import { applyRunEvent } from './lib/runData';
 
 const initialState = { runId: null, events: [] };
@@ -11,7 +11,7 @@ function reducer(state, action) {
   return state;
 }
 
-export function useRunEvents({ enabled = true } = {}) {
+export function useRunEvents({ enabled = true, tokenReady = false } = {}) {
   const [state, dispatch] = useReducer(reducer, initialState);
   const [socketState, setSocketState] = useState('connecting');
   const timers = useRef([]);
@@ -56,6 +56,7 @@ export function useRunEvents({ enabled = true } = {}) {
 
     setSocketState('connecting');
     const socket = io(API_URL, {
+      auth: { token: getDemoToken() },
       timeout: 5000,
       reconnection: true,
       reconnectionAttempts: 6,
@@ -79,7 +80,7 @@ export function useRunEvents({ enabled = true } = {}) {
       socket.disconnect();
       stopReplay();
     };
-  }, [enabled, stopReplay]);
+  }, [enabled, stopReplay, tokenReady]);
 
   useEffect(() => stopReplay, [stopReplay]);
   return { ...state, socketState, replay, stopReplay, clear };

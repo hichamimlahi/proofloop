@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { API_URL, TOKEN_READY, approve, getHealth, getRuns, reject, trigger } from './api';
+import { API_URL, setDemoToken as configureDemoToken, approve, getHealth, getRuns, reject, trigger } from './api';
 import { MOCK_RUN } from './mock';
 import { formatDuration, formatTimestamp } from './lib/runData';
 import { useRunEvents } from './useRunEvents';
@@ -123,11 +123,13 @@ export default function App() {
   const [runs, setRuns] = useState([]);
   const [historyError, setHistoryError] = useState('');
   const [requestBusy, setRequestBusy] = useState(false);
+  const [demoTokenInput, setDemoTokenInput] = useState('');
+  const [tokenReady, setTokenReady] = useState(false);
   const [replayKind, setReplayKind] = useState('recorded');
   const [toast, setToast] = useState(null);
   const [prDecision, setPrDecision] = useState('');
   const [lastReplayLabel, setLastReplayLabel] = useState('');
-  const { runId, events, socketState, replay, clear } = useRunEvents({ enabled: mode === 'live' });
+  const { runId, events, socketState, replay, clear } = useRunEvents({ enabled: mode === 'live' && tokenReady, tokenReady });
   const latest = events[events.length - 1];
   const simulated = mode === 'replay' && replayKind === 'simulation';
   const isRunning = mode === 'live' && (health.busy || Boolean(latest && latest.step !== 'pr_opened' && latest.step !== 'failed'));
@@ -147,19 +149,22 @@ export default function App() {
   }
 
   const refreshBackend = useCallback(async () => {
-    const [healthResult, runsResult] = await Promise.allSettled([getHealth(), getRuns()]);
+    const [healthResult, runsResult] = await Promise.allSettled([getHealth(), tokenReady ? getRuns() : Promise.resolve([])]);
     if (healthResult.status === 'fulfilled') {
       setHealth({ ...healthResult.value, ok: true, loading: false, error: '' });
     } else {
       setHealth({ ok: false, busy: false, loading: false, error: healthResult.reason?.message || 'Backend unavailable.' });
     }
-    if (runsResult.status === 'fulfilled') {
+    if (tokenReady && runsResult.status === 'fulfilled') {
       setRuns(runsResult.value);
+      setHistoryError('');
+    } else if (!tokenReady) {
+      setRuns([]);
       setHistoryError('');
     } else {
       setHistoryError(runsResult.reason?.message || 'Run history is unavailable.');
     }
-  }, []);
+  }, [tokenReady]);
 
   useEffect(() => {
     if (mode !== 'live') return undefined;
@@ -208,8 +213,31 @@ export default function App() {
     replay(run.events, { speed: 3 });
   }
 
+  function connectDemoToken(event) {
+    event.preventDefault();
+    const value = demoTokenInput.trim();
+    if (value.length < 32) {
+      setToast({ kind: 'error', message: 'The demo token must contain at least 32 characters.' });
+      return;
+    }
+    configureDemoToken(value);
+    setTokenReady(true);
+    setDemoTokenInput('');
+    setToast({ kind: 'success', message: 'Private demo session connected. The token stays in memory only.' });
+  }
+
+  function disconnectDemoToken() {
+    configureDemoToken('');
+    setTokenReady(false);
+    setDemoTokenInput('');
+    setRuns([]);
+    setPrDecision('');
+    clear();
+    setToast({ kind: 'success', message: 'Demo session disconnected.' });
+  }
+
   async function handleTrigger(selectedScenario) {
-    if (!TOKEN_READY || !health.ok || requestBusy || health.busy) return;
+    if (!tokenReady || !health.ok || requestBusy || health.busy) return;
     setRequestBusy(true);
     clear();
     setPrDecision('');
@@ -224,7 +252,7 @@ export default function App() {
       return;
     }
     if (result.status === 401) {
-      setToast({ kind: 'error', message: 'Backend rejected X-Demo-Token. Check VITE_DEMO_TOKEN.' });
+      setToast({ kind: 'error', message: 'Backend rejected the demo token. Check the token and reconnect.' });
     } else if (result.status === 409) {
       setToast({ kind: 'error', message: 'Another repair is already running. Wait for it to finish.' });
       refreshBackend();
@@ -251,7 +279,7 @@ export default function App() {
     setToast({
       kind: 'error',
       message: result.status === 401
-        ? 'Backend rejected X-Demo-Token. Check VITE_DEMO_TOKEN.'
+        ? 'Backend rejected the demo token. Check the token and reconnect.'
         : result.data?.error || 'The pull request decision failed.',
     });
     return false;
@@ -304,6 +332,32 @@ export default function App() {
         </section>
 
         <ConnectionBanner mode={mode} replayKind={replayKind} backendOnline={health.ok} backendLoading={health.loading} />
+        {mode === 'live' && (
+          <section className="token-panel" aria-label="Backend access">
+            {!tokenReady ? (
+              <form className="token-form" onSubmit={connectDemoToken}>
+                <label htmlFor="demo-token">Private demo token</label>
+                <input
+                  id="demo-token"
+                  type="password"
+                  autoComplete="new-password"
+                  spellCheck="false"
+                  value={demoTokenInput}
+                  onChange={(event) => setDemoTokenInput(event.target.value)}
+                  placeholder="Paste the backend DEMO_TOKEN"
+                  aria-describedby="demo-token-help"
+                />
+                <button className="button button-secondary" type="submit">Connect</button>
+                <span id="demo-token-help">Used for this page session only; never saved or included in the frontend build.</span>
+              </form>
+            ) : (
+              <div className="token-connected">
+                <span><span className="connection-light light-connected" /> Private demo session connected</span>
+                <button className="button button-quiet" type="button" onClick={disconnectDemoToken}>Disconnect</button>
+              </div>
+            )}
+          </section>
+        )}
         <Toast item={toast} onDismiss={() => setToast(null)} />
 
         {view === 'dashboard' ? (
@@ -321,8 +375,8 @@ export default function App() {
                 <IncidentSelector selected={scenario} onSelect={setScenario} disabled={isRunning || requestBusy} />
                 <ActionBar
                   selected={scenario}
-                  canTrigger={Boolean(health.ok && socketState === 'connected' && TOKEN_READY && !health.busy && !isRunning)}
-                  tokenReady={TOKEN_READY}
+                  canTrigger={Boolean(health.ok && socketState === 'connected' && tokenReady && !health.busy && !isRunning)}
+                  tokenReady={tokenReady}
                   backendState={{ connected: health.ok, baseUrl: API_URL }}
                   socketReady={socketState === 'connected'}
                   backendBusy={Boolean(health.busy || isRunning)}
@@ -332,7 +386,6 @@ export default function App() {
                   onTrigger={handleTrigger}
                   onDecision={handleDecision}
                 />
-                {!TOKEN_READY && <div className="setup-hint"><Icon name="warning" size={15} /><span>Live triggers are disabled until <code>VITE_DEMO_TOKEN</code> is set in <code>frontend/.env</code>.</span></div>}
               </>
             )}
 

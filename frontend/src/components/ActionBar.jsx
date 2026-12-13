@@ -20,14 +20,14 @@ export default function ActionBar({
   const [decisionBusy, setDecisionBusy] = useState(false);
   const selectedLabel = SCENARIOS.find((scenario) => scenario.id === selected)?.label || selected;
   const statusHint = !tokenReady
-    ? 'Add VITE_DEMO_TOKEN to frontend/.env to enable real triggers.'
+    ? 'Enter the private demo token to enable live backend actions.'
     : !backendState?.connected
       ? 'Connect the backend at ' + backendState.baseUrl + ' to start a real run.'
       : !socketReady
         ? 'Waiting for the live Socket.IO connection before starting a run.'
       : backendBusy
         ? 'Another repair is already running.'
-        : 'A backend run uses the shared X-Demo-Token contract.';
+        : 'Authenticated connection is ready for the selected backend run.';
 
   async function confirmDecision() {
     if (!confirmation) return;
