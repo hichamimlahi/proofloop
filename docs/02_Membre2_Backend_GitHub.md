@@ -278,14 +278,14 @@ curl localhost:4000/api/health
 curl -X POST localhost:4000/api/trigger -H "X-Demo-Token: $DEMO_TOKEN" -H "Content-Type: application/json" -d '{"scenario":"bug-app"}'
 curl -X POST localhost:4000/api/trigger -H "Content-Type: application/json" -d '{"scenario":"bug-app"}'   # → 401
 # deux triggers rapprochés → le second doit répondre 409
-curl localhost:4000/api/runs | head -c 600
+curl localhost:4000/api/runs -H "X-Demo-Token: $DEMO_TOKEN" | head -c 600
 curl -X POST localhost:4000/api/pr/approve -H "X-Demo-Token: $DEMO_TOKEN" -H "Content-Type: application/json" -d '{"prUrl":"https://github.com/<owner>/proofloop-victim-demo/pull/1"}'
 ```
 
 Pour voir les événements sans attendre le frontend, ouvre un 2e terminal :
 ```bash
 node -e "require('socket.io-client')" 2>/dev/null || npm i -D socket.io-client
-node -e "const {io}=require('socket.io-client');io('http://localhost:4000').on('run:event',e=>console.log(e.step,e.attempt,e.status,e.message))"
+node -e "const {io}=require('socket.io-client');io('http://localhost:4000',{auth:{token:process.env.DEMO_TOKEN}}).on('run:event',e=>console.log(e.step,e.attempt,e.status,e.message))"
 ```
 
 ### Étape 6 — Donner au Membre 5 un faux flux dès que possible

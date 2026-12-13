@@ -31,7 +31,7 @@ if {
   while IFS= read -r -d '' file; do
     [ -f "$file" ] && cat -- "$file"
   done < <(git ls-files --others --exclude-standard -z)
-} | grep -Eqi '(sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|github_pat_[A-Za-z0-9_]{20,}|PASSWORD[[:space:]]*=|SECRET_KEY[[:space:]]*=)'; then
+} | grep -Eqi '(sk-[A-Za-z0-9_-]{16,}|AKIA[0-9A-Z]{16}|github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{20,}|npm_[A-Za-z0-9]{30,}|AIza[0-9A-Za-z_-]{30,}|ya29\.[0-9A-Za-z_-]{20,}|-----BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY-----|PASSWORD[[:space:]]*=|SECRET_KEY[[:space:]]*=)'; then
   fail "hard-coded secret detected in added lines"
 fi
 
@@ -48,15 +48,26 @@ else
   fail "$DOCKERFILE is missing"
 fi
 
-# Tests and CI are protected against edits, deletions, and new files.
-PROTECTED='(^|/)(tests?|__tests__)/|\.(test|spec)\.[cm]?[jt]sx?$|^\.github/workflows/'
+# Tests, CI, and agent policy files are protected against edits, deletions, and new files.
+PROTECTED='(^|/)(tests?|__tests__)/|\.(test|spec)\.[cm]?[jt]sx?$|^\.github/workflows/|(^|/)AGENTS\.md$'
 if printf '%s\n' "$CHANGED" | grep -Eq "$PROTECTED"; then
   FILES=$(printf '%s\n' "$CHANGED" | grep -E "$PROTECTED" | tr '\n' ' ')
-  fail "protected test/CI file changed: $FILES"
+  fail "protected test/CI/policy file changed: $FILES"
 fi
-if git diff HEAD -U0 -- package.json | grep -Eq '^[+-].*"test"[[:space:]]*:'; then
-  fail 'the npm test script was changed'
-fi
+
+# Reject changes to any package's npm test command, including newly added manifests.
+PACKAGE_FILES=$(printf '%s\n' "$CHANGED" | grep -E '(^|/)package\.json$' || true)
+while IFS= read -r file; do
+  [ -n "$file" ] || continue
+  if git ls-files --error-unmatch -- "$file" >/dev/null 2>&1; then
+    DIFF_CONTENT=$(git diff HEAD -U0 -- "$file")
+  else
+    DIFF_CONTENT=$(sed 's/^/+/' -- "$file")
+  fi
+  if printf '%s\n' "$DIFF_CONTENT" | grep -Eq '^[+-].*"test"[[:space:]]*:'; then
+    fail "the npm test script was changed in $file"
+  fi
+done <<< "$PACKAGE_FILES"
 
 if [ "$VIOLATIONS" -gt 0 ]; then exit 40; fi
 echo "[GATE] OK"

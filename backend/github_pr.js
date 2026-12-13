@@ -5,6 +5,7 @@ const { promisify } = require('node:util');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
+const fsSync = require('node:fs');
 const sh = promisify(execFile);
 
 const REPO = () => process.env.VICTIM_REPO || '';
@@ -62,10 +63,34 @@ async function openPr({ repoDir, base, branch, title, body }) {
   return { url, number: Number(numberOf(url)) };
 }
 async function approvePr(ref) {
-  await sh('gh', ['pr', 'merge', prNumber(ref), '--squash', '-R', repoSlug()], { timeout: 120000 });
+  const number = prNumber(ref);
+  await assertRepairPullRequest(number);
+  await sh('gh', ['pr', 'merge', number, '--squash', '-R', repoSlug()], { timeout: 120000 });
 }
 async function rejectPr(ref) {
-  await sh('gh', ['pr', 'close', prNumber(ref), '-R', repoSlug()], { timeout: 120000 });
+  const number = prNumber(ref);
+  await assertRepairPullRequest(number);
+  await sh('gh', ['pr', 'close', number, '-R', repoSlug()], { timeout: 120000 });
+}
+async function assertRepairPullRequest(number) {
+  const { stdout } = await sh('gh', ['pr', 'view', number, '-R', repoSlug(), '--json', 'headRefName,baseRefName,state'], { timeout: 120000 });
+  let pr;
+  try { pr = JSON.parse(stdout); } catch { throw new Error('could not verify pull request'); }
+  const match = String(pr.headRefName || '').match(/^fix\/proofloop-([A-Za-z0-9-]+)$/);
+  if (!match) {
+    throw new Error('only ProofLoop repair pull requests may be approved or rejected');
+  }
+  const scenario = String(pr.baseRefName || '').replace(/^demo\//, '');
+  if (!/^demo\/(bug-app|bug-docker|bug-security)$/.test(String(pr.baseRefName || ''))) {
+    throw new Error('repair pull request has an unsupported target branch');
+  }
+  if (pr.state !== 'OPEN') throw new Error('pull request is not open');
+  let runs = [];
+  try { runs = JSON.parse(fsSync.readFileSync(path.join(__dirname, 'data', 'runs.json'), 'utf8')); } catch { /* no completed run history */ }
+  const expectedUrlSuffix = '/pull/' + number;
+  const recorded = Array.isArray(runs) && runs.some((run) => run && run.status === 'success'
+    && run.runId === match[1] && run.scenario === scenario && String(run.prUrl || '').endsWith(expectedUrlSuffix));
+  if (!recorded) throw new Error('pull request is not linked to a successful ProofLoop run');
 }
 async function failedLogs(ghRunId) {
   if (!/^\d+$/.test(String(ghRunId))) throw new Error('invalid GitHub run id');
