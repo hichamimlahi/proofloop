@@ -8,7 +8,8 @@ Use Node.js 22 or newer. From this directory:
 2. Copy .env.example to .env.
 3. Generate independent 32-byte random values for DEMO_TOKEN and WEBHOOK_SECRET; use the examples in .env.example.
 4. Set VICTIM_REPO to the victim repository slug (owner/repo).
-5. Run npm start.
+5. Authenticate the Codex CLI with the API key: set `CODEX_HOME` to `backend/.codex-home`, then run `codex login --with-api-key` with `OPENAI_API_KEY` on stdin. ProofLoop uses this isolated Codex home so it does not reuse a developer's personal ChatGPT login. This directory is gitignored and must not be committed.
+6. Run npm start.
 
 The health endpoint is GET http://localhost:4000/api/health; run history is GET /api/runs. The browser dashboard must request DEMO_TOKEN at runtime, keep it in memory, and send it only in authenticated API and Socket.IO requests. Never place it in a VITE_* build variable.
 

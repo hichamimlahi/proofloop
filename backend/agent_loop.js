@@ -26,6 +26,9 @@ const tail = (s = '', n = 50) => String(s).split(/\r?\n/).slice(-n).join('\n');
 
 function codexEnvironment() {
   const env = { ...process.env };
+  // Keep ProofLoop's API-key login separate from a developer's personal
+  // ChatGPT/Codex CLI login stored in the default CODEX_HOME.
+  env.CODEX_HOME = path.join(__dirname, '.codex-home');
   for (const key of Object.keys(env)) {
     if (key === 'OPENAI_API_KEY') continue; // Codex needs its provider credential to make model requests.
     if (/(TOKEN|SECRET|PASSWORD|CREDENTIAL|PRIVATE.?KEY|ACCESS.?KEY|API_KEY)/i.test(key) || /^(AWS|AZURE|GCP|GOOGLE|GH_|GITHUB_)/i.test(key)) {
