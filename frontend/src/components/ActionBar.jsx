@@ -30,9 +30,10 @@ function VoiceReview({ explanation, allowed, prUrl, onDecision }) {
       return undefined;
     }
 
-    startedForPrRef.current = prUrl;
     let recognition = null;
     let listenTimer = null;
+    let startTimer = null;
+    let speechStarted = false;
     let resultReceived = false;
     let recognitionError = false;
     let decisionSubmitted = false;
@@ -109,14 +110,21 @@ function VoiceReview({ explanation, allowed, prUrl, onDecision }) {
       setState('error');
       setMessage('Speech playback failed (' + (event?.error || 'unknown error') + '). Use the manual review buttons.');
     };
-    setState('speaking');
-    setMessage('Reading the repair explanation aloud…');
-    window.speechSynthesis.cancel();
-    window.speechSynthesis.speak(utterance);
+    // Defer until after React StrictMode's development setup/cleanup probe.
+    startTimer = window.setTimeout(() => {
+      if (startedForPrRef.current === prUrl) return;
+      startedForPrRef.current = prUrl;
+      speechStarted = true;
+      setState('speaking');
+      setMessage('Reading the repair explanation aloud…');
+      window.speechSynthesis.cancel();
+      window.speechSynthesis.speak(utterance);
+    }, 0);
 
     return () => {
+      window.clearTimeout(startTimer);
       window.clearTimeout(listenTimer);
-      window.speechSynthesis.cancel();
+      if (speechStarted) window.speechSynthesis.cancel();
       recognition?.abort();
       recognitionRef.current = null;
     };
