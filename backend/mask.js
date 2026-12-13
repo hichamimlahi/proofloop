@@ -8,8 +8,8 @@ const PATTERNS = [
 ];
 const SECRET_ENV = ['OPENAI_API_KEY', 'GH_TOKEN', 'WEBHOOK_SECRET', 'DEMO_TOKEN'];
 
-function mask(input = '') {
-  let value = String(input);
+function mask(input) {
+  let value = String(input ?? '');
   for (const name of SECRET_ENV) {
     const secret = process.env[name];
     if (secret && secret.length > 6) value = value.split(secret).join('***');
