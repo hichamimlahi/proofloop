@@ -36,7 +36,9 @@ test('computeMetrics aggregates MTTR, success rate, attempts, and per-scenario b
 });
 
 test('runMeasurements triggers scenarios sequentially against backend API and slices new runs', async (t) => {
-  const runs = [{ scenario: 'bug-app', status: 'success', durationSec: 30, attempts: 1 }];
+  const runs = [
+    { runId: 'existing-run', scenario: 'bug-app', status: 'success', durationSec: 30, attempts: 1 },
+  ];
   let busy = false;
   const triggered = [];
 
@@ -57,10 +59,12 @@ test('runMeasurements triggers scenarios sequentially against backend API and sl
       req.on('data', (chunk) => { body += chunk; });
       req.on('end', () => {
         const { scenario } = JSON.parse(body);
+        const runId = 'run-' + (triggered.length + 1);
         triggered.push(scenario);
         busy = true;
         setTimeout(() => {
           runs.push({
+            runId,
             scenario,
             status: 'success',
             durationSec: scenario === 'bug-security' ? 60 : 45,
@@ -69,7 +73,7 @@ test('runMeasurements triggers scenarios sequentially against backend API and sl
           busy = false;
         }, 15);
         res.writeHead(202, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ runId: `run-${triggered.length}` }));
+        res.end(JSON.stringify({ runId }));
       });
       return;
     }

@@ -418,7 +418,8 @@ test('scripts/try_loop.js CLI executes precheck + runLoop and exits 0 on success
     encoding: 'utf8',
   });
 
-  assert.match(out, /precheck → 20/);
+  const outputWithoutAnsi = out.replace(/\x1B\[[0-9;]*m/g, '');
+  assert.match(outputWithoutAnsi, /precheck → 20/);
   assert.match(out, /success essais: 1/);
   assert.match(out, /cause racine: Fixed discount math\./);
 });
