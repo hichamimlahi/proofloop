@@ -66,7 +66,15 @@ function run(cmd, args, { cwd, timeoutMs = 120_000, env = process.env } = {}) {
     let p;
     try {
       const [execCmd, execArgs] = resolveCommand(cmd, args);
-      p = spawn(execCmd, execArgs, { cwd, env, windowsHide: true, detached: process.platform !== 'win32' });
+      // Every command receives its input through arguments/files. Leaving the
+      // default piped stdin open makes `codex exec` wait for extra prompt text.
+      p = spawn(execCmd, execArgs, {
+        cwd,
+        env,
+        windowsHide: true,
+        detached: process.platform !== 'win32',
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
     }
     catch (e) { resolve({ code: 127, out: String(e) }); return; }
     let out = '';
