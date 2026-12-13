@@ -29,8 +29,10 @@ cd frontend && npm i && npm i socket.io-client
 `frontend/.env` :
 ```bash
 VITE_API_URL=http://localhost:4000
-VITE_DEMO_TOKEN=<même valeur que DEMO_TOKEN du backend>
+# Do not expose DEMO_TOKEN in Vite; collect it from the user at runtime.
 ```
+
+Provide a token entry in the dashboard and call `setDemoToken(value)` before loading history, opening the socket, or enabling actions. Keep the value in React/session memory only; do not write it to local storage or include it in logs.
 
 Structure :
 ```text
@@ -53,7 +55,9 @@ frontend/src/
 
 ```js
 export const API = import.meta.env.VITE_API_URL || 'http://localhost:4000';
-const TOKEN = import.meta.env.VITE_DEMO_TOKEN;
+let TOKEN = ''; // Set from runtime input; never compile into the bundle.
+export const setDemoToken = (value) => { TOKEN = value; };
+export const getDemoToken = () => TOKEN;
 
 const post = (path, body) => fetch(API + path, {
   method: 'POST',
@@ -64,7 +68,7 @@ const post = (path, body) => fetch(API + path, {
 export const trigger = (scenario) => post('/api/trigger', { scenario });
 export const approve = (prUrl) => post('/api/pr/approve', { prUrl });
 export const reject = (prUrl) => post('/api/pr/reject', { prUrl });
-export const getRuns = () => fetch(API + '/api/runs').then((r) => r.json());
+export const getRuns = () => fetch(API + '/api/runs', { headers: { 'X-Demo-Token': TOKEN } }).then((r) => r.json());
 ```
 
 ### `src/useRunEvents.js` (WebSocket + replay dans un seul hook)
@@ -72,7 +76,7 @@ export const getRuns = () => fetch(API + '/api/runs').then((r) => r.json());
 ```js
 import { useEffect, useReducer, useRef, useCallback } from 'react';
 import { io } from 'socket.io-client';
-import { API } from './api';
+import { API, getDemoToken } from './api';
 
 function reducer(state, ev) {
   if (ev.type === 'clear') return { runId: null, events: [] };
@@ -80,17 +84,17 @@ function reducer(state, ev) {
   return { ...state, events: [...state.events, ev] };
 }
 
-export function useRunEvents({ live = true } = {}) {
+export function useRunEvents({ live = true, token = getDemoToken() } = {}) {
   const [state, dispatch] = useReducer(reducer, { runId: null, events: [] });
   const timers = useRef([]);
   const stopReplay = useCallback(() => { timers.current.forEach(clearTimeout); timers.current = []; }, []);
 
   useEffect(() => {
     if (!live) return undefined;
-    const socket = io(API);
+    const socket = io(API, { auth: { token } });
     socket.on('run:event', (ev) => dispatch(ev));
     return () => socket.disconnect();
-  }, [live]);
+  }, [live, token]);
 
   // Rejoue un run enregistré (tableau d'événements de runs.json) avec des délais plausibles
   const replay = useCallback((events, speed = 1) => {
@@ -197,7 +201,7 @@ export default function ActionBar({ prUrl, running, onMessage }) {
     setDecided(null);
     const r = await trigger(s);
     if (r.status === 409) onMessage('Un run est déjà en cours.');
-    else if (r.status === 401) onMessage('Token invalide (VITE_DEMO_TOKEN).');
+    else if (r.status === 401) onMessage('Token invalide ou expiré.');
     else onMessage('');
   }
   async function decide(fn, label) { const r = await fn(prUrl); setDecided(r.ok ? label : 'Erreur'); }

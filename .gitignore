@@ -3,4 +3,5 @@ node_modules/
 .env.*
 *.env
 !.env.example
+backend/data/webhook-deliveries.json*
 .DS_Store

@@ -43,10 +43,11 @@ git --version
 OPENAI_API_KEY=sk-...            # clé API (NE JAMAIS commiter)
 GH_TOKEN=github_pat_...          # Fine-Grained PAT limité au dépôt victime
 VICTIM_REPO=hichamimlahi/proofloop-victim-demo
-WEBHOOK_SECRET=change-me-long    # >= 16 caractères
-DEMO_TOKEN=change-me-long        # >= 12 caractères (header X-Demo-Token)
+WEBHOOK_SECRET=<64 hex characters generated cryptographically>
+DEMO_TOKEN=<64 hex characters generated cryptographically>
 WEBHOOK_ENABLED=false            # true seulement quand ngrok + webhook sont prêts
 PORT=4000
+HOST=127.0.0.1  # set 0.0.0.0 only for intentional remote access
 WORKDIR=/tmp                     # dossier des clones temporaires
 FRONTEND_ORIGIN=http://localhost:5173
 ```
@@ -54,7 +55,7 @@ FRONTEND_ORIGIN=http://localhost:5173
 Frontend (`frontend/.env`) :
 ```bash
 VITE_API_URL=http://localhost:4000
-VITE_DEMO_TOKEN=<même valeur que DEMO_TOKEN>   # acceptable pour une démo, pas en production
+# Never put DEMO_TOKEN in VITE_*; ask the user at runtime and keep it in memory only.
 ```
 
 ---
@@ -117,7 +118,7 @@ cleanup(runId, repoDir)
 
 ## 6. Événement WebSocket
 
-- **Nom de l'événement Socket.IO : `run:event`** (un seul canal pour tout).
+- **Nom de l'événement Socket.IO : `run:event`** (un seul canal pour tout). Le client doit s'authentifier avec `io(API, { auth: { token } })`.
 - Payload (inchangé par rapport au cahier des charges) :
 
 ```json
@@ -145,7 +146,7 @@ Règles : `logs` et `diff` peuvent être vides (`""`), jamais `null`. Un retry r
 |---|---|---|---|
 | `GET /api/health` | non | — | `{ ok: true, busy: false }` |
 | `POST /api/trigger` | `X-Demo-Token` | `{ "scenario": "bug-app" }` | `202 { runId }` · `409 { error: "busy" }` · `400` scénario inconnu |
-| `GET /api/runs` | non | — | tableau de runs (schéma §8) |
+| `GET /api/runs` | `X-Demo-Token` | — | tableau de runs (schéma §8) |
 | `POST /api/pr/approve` | `X-Demo-Token` | `{ "prUrl": "..." }` | `{ merged: true }` |
 | `POST /api/pr/reject` | `X-Demo-Token` | `{ "prUrl": "..." }` | `{ closed: true }` |
 | `POST /webhook/github` | signature HMAC | payload GitHub | `202` |

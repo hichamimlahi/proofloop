@@ -23,6 +23,17 @@ const codexArgs = (repoDir, prompt, lastMsgFile) => [
 ];
 const tail = (s = '', n = 50) => String(s).split(/\r?\n/).slice(-n).join('\n');
 
+function codexEnvironment() {
+  const env = { ...process.env };
+  for (const key of Object.keys(env)) {
+    if (key === 'OPENAI_API_KEY') continue; // Codex needs its provider credential to make model requests.
+    if (/(TOKEN|SECRET|PASSWORD|CREDENTIAL|PRIVATE.?KEY|ACCESS.?KEY|API_KEY)/i.test(key) || /^(AWS|AZURE|GCP|GOOGLE|GH_|GITHUB_)/i.test(key)) {
+      delete env[key];
+    }
+  }
+  return env;
+}
+
 function resolveCommand(cmd, args) {
   if (cmd.endsWith('.js')) return [process.execPath, [cmd, ...args]];
   if (process.platform === 'win32' && cmd.endsWith('.sh')) return ['bash', [cmd, ...args]];
@@ -33,16 +44,29 @@ function run(cmd, args, { cwd, timeoutMs = 120_000, env = process.env } = {}) {
   const [execCmd, execArgs] = resolveCommand(cmd, args);
   return new Promise((resolve) => {
     let p;
-    try { p = spawn(execCmd, execArgs, { cwd, env, windowsHide: true }); }
+    try { p = spawn(execCmd, execArgs, { cwd, env, windowsHide: true, detached: process.platform !== 'win32' }); }
     catch (e) { resolve({ code: 127, out: String(e) }); return; }
     let out = '';
     let done = false;
+    let timedOut = false;
     const finish = (code) => { if (done) return; done = true; clearTimeout(timer); resolve({ code, out }); };
-    const timer = setTimeout(() => { out += '\n[TIMEOUT]'; p.kill('SIGKILL'); finish(124); }, timeoutMs);
+    const timer = setTimeout(() => {
+      timedOut = true;
+      out += '\n[TIMEOUT]';
+      if (process.platform === 'win32' && p.pid) {
+        const killer = spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+        killer.on('error', () => p.kill());
+        killer.on('close', (code) => { if (code !== 0) p.kill(); });
+      } else if (p.pid) {
+        try { process.kill(-p.pid, 'SIGKILL'); } catch { p.kill('SIGKILL'); }
+      } else {
+        p.kill('SIGKILL');
+      }
+    }, timeoutMs);
     p.stdout?.on('data', (d) => { out += d.toString(); });
     p.stderr?.on('data', (d) => { out += d.toString(); });
     p.on('error', (e) => { out += String(e); finish(127); });
-    p.on('close', (code) => finish(code ?? 1));
+    p.on('close', (code) => finish(timedOut ? 124 : (code ?? 1)));
   });
 }
 
@@ -85,7 +109,7 @@ async function runLoop({ runId, repoDir, emit, initialCode, initialLogs }) {
     const lastMsgFile = path.join(os.tmpdir(), `proofloop-${runId}-a${attempt}.txt`);
     let c;
     try {
-      c = await run(codexBin, codexArgs(repoDir, buildPrompt({ attempt, code: lastCode, logs: lastLogs }), lastMsgFile), { cwd: repoDir, timeoutMs: codexTimeoutMs });
+      c = await run(codexBin, codexArgs(repoDir, buildPrompt({ attempt, code: lastCode, logs: lastLogs }), lastMsgFile), { cwd: repoDir, timeoutMs: codexTimeoutMs, env: codexEnvironment() });
       if (c.code === 0 && fs.existsSync(lastMsgFile)) {
         rootCause = mask(fs.readFileSync(lastMsgFile, 'utf8').trim());
       }

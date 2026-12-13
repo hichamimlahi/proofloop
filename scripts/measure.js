@@ -73,8 +73,9 @@ async function runMeasurements({
 } = {}) {
   if (!token) throw new Error('DEMO_TOKEN est requis dans les variables d’environnement.');
   if (!Number.isInteger(count) || count < 1) throw new Error(`Nombre de runs invalide : ${count}`);
+  const authHeaders = { 'X-Demo-Token': token };
 
-  const { data: initialRuns } = await fetchJson(`${api}/api/runs`);
+  const { data: initialRuns } = await fetchJson(`${api}/api/runs`, { headers: authHeaders });
   const before = Array.isArray(initialRuns) ? initialRuns.length : 0;
 
   for (let i = 0; i < count; i++) {
@@ -82,7 +83,7 @@ async function runMeasurements({
     await waitIdle(api, pollMs);
     const { status } = await fetchJson(`${api}/api/trigger`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Demo-Token': token },
+      headers: { 'Content-Type': 'application/json', ...authHeaders },
       body: JSON.stringify({ scenario }),
     });
     log(`run ${i + 1}/${count} ${scenario} → HTTP ${status}`);
@@ -90,7 +91,7 @@ async function runMeasurements({
     await waitIdle(api, pollMs);
   }
 
-  const { data: allRuns } = await fetchJson(`${api}/api/runs`);
+  const { data: allRuns } = await fetchJson(`${api}/api/runs`, { headers: authHeaders });
   const runs = Array.isArray(allRuns) ? allRuns.slice(before) : [];
   const metrics = computeMetrics(runs, scenarios);
   log(formatMetrics(metrics));
