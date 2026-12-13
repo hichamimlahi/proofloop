@@ -418,8 +418,10 @@ test('scripts/try_loop.js CLI executes precheck + runLoop and exits 0 on success
     encoding: 'utf8',
   });
 
-  const outputWithoutAnsi = out.replace(/\x1B\[[0-9;]*m/g, '');
-  assert.match(outputWithoutAnsi, /precheck → 20/);
-  assert.match(out, /success essais: 1/);
-  assert.match(out, /cause racine: Fixed discount math\./);
+  // Node may add ANSI color codes to console output when FORCE_COLOR is set
+  // in the parent shell. Strip them so these checks work in PowerShell too.
+  const plainOut = out.replace(/\u001b\[[0-9;]*m/g, '');
+  assert.match(plainOut, /precheck → 20/);
+  assert.match(plainOut, /success essais: 1/);
+  assert.match(plainOut, /cause racine: Fixed discount math\./);
 });
