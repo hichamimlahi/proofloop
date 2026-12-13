@@ -1,6 +1,6 @@
 'use strict';
 
-const { spawn } = require('node:child_process');
+const { spawn, execFileSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -16,9 +16,10 @@ const getCodexTimeoutMs = () => Number(process.env.CODEX_TIMEOUT_MS) || DEFAULT_
 const getSandboxPath = () => process.env.SANDBOX_RUNNER || path.join(__dirname, 'sandbox_runner.sh');
 const getGatePath = () => process.env.SECURITY_GATE || path.join(__dirname, 'security_gate.sh');
 
-// Codex CLI >= 0.114 uses --sandbox/--approve-for-me in place of the old --full-auto.
+// --approve-for-me selects the workspace-write sandbox itself; the CLI rejects
+// combining it with an explicit --sandbox option.
 const codexArgs = (repoDir, prompt, lastMsgFile) => [
-  'exec', '--sandbox', 'workspace-write', '--approve-for-me', '-C', repoDir,
+  'exec', '--approve-for-me', '-C', repoDir,
   '--output-last-message', lastMsgFile, prompt,
 ];
 const tail = (s = '', n = 50) => String(s).split(/\r?\n/).slice(-n).join('\n');
@@ -36,15 +37,27 @@ function codexEnvironment() {
 
 function resolveCommand(cmd, args) {
   if (cmd.endsWith('.js')) return [process.execPath, [cmd, ...args]];
-  if (process.platform === 'win32' && cmd.endsWith('.sh')) return ['bash', [cmd, ...args]];
+  if (process.platform === 'win32' && cmd.endsWith('.sh')) {
+    // These scripts require Linux tools and Docker's WSL integration. Convert
+    // Windows paths before passing them to WSL; bash.exe does not do this for
+    // arbitrary script/argument paths.
+    const toWslPath = (value) => execFileSync('wsl.exe', ['wslpath', '-a', value], { encoding: 'utf8' }).trim();
+    const wslScript = toWslPath(cmd);
+    const wslArgs = args.map((arg, index) => (
+      index === 0 && path.win32.isAbsolute(arg) ? toWslPath(arg) : arg
+    ));
+    return ['wsl.exe', ['--exec', 'bash', wslScript, ...wslArgs]];
+  }
   return [cmd, args];
 }
 
 function run(cmd, args, { cwd, timeoutMs = 120_000, env = process.env } = {}) {
-  const [execCmd, execArgs] = resolveCommand(cmd, args);
   return new Promise((resolve) => {
     let p;
-    try { p = spawn(execCmd, execArgs, { cwd, env, windowsHide: true, detached: process.platform !== 'win32' }); }
+    try {
+      const [execCmd, execArgs] = resolveCommand(cmd, args);
+      p = spawn(execCmd, execArgs, { cwd, env, windowsHide: true, detached: process.platform !== 'win32' });
+    }
     catch (e) { resolve({ code: 127, out: String(e) }); return; }
     let out = '';
     let done = false;
@@ -122,7 +135,7 @@ async function runLoop({ runId, repoDir, emit, initialCode, initialLogs }) {
     }
     if (c.code !== 0) {
       const safeOut = mask(c.out);
-      emit({ step: 'failed', attempt, status: 'error', message: 'Codex n’a pas pu s’exécuter (vérifier OPENAI_API_KEY et les options de codex exec)', logs: tail(safeOut, 30) });
+      emit({ step: 'failed', attempt, status: 'error', message: 'Codex CLI a échoué ; consultez les logs pour le détail', logs: tail(safeOut, 30) });
       return { status: 'failed', attempts: attempt - 1, diff, rootCause: '', lastCode, lastLogs: safeOut };
     }
     await run('git', ['add', '-N', '.'], { cwd: repoDir });
