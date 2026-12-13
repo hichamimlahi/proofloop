@@ -102,9 +102,9 @@ function VoiceReview({ explanation, allowed, prUrl, onDecision }) {
         }
       }, 800);
     };
-    utterance.onerror = () => {
+    utterance.onerror = (event) => {
       setState('error');
-      setMessage('Speech playback failed. Use the manual review buttons.');
+      setMessage('Speech playback failed (' + (event?.error || 'unknown error') + '). Use the manual review buttons.');
     };
     setState('speaking');
     setMessage('Reading the repair explanation aloud…');

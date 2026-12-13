@@ -30,8 +30,13 @@ export function parseVoiceDecision(transcript) {
 
 export function buildSpokenExplanation(explanation) {
   const sentences = String(explanation || '')
+    .replace(/\\\[/g, '[')
+    .replace(/\\\]/g, ']')
+    .replace(/\\\(/g, '(')
+    .replace(/\\\)/g, ')')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
     .replace(/`([^`]+)`/g, '$1')
-    .replace(/\b(?:[\w.-]+[\\/])+[\w.-]+\.(?:js|jsx|ts|tsx)\b/gi, 'the source file')
+    .replace(/\b(?:[\w.-]+[\\/])+[\w.-]+\.(?:js|jsx|ts|tsx)(?::\d+(?::\d+)?)?/gi, 'the source file')
     .replace(/\b([a-z][A-Za-z]*)([A-Z][A-Za-z]*)\b/g, (_match, first, second) => `${first} ${second.toLowerCase()}`)
     .replace(/\s+/g, ' ')
     .split(/(?<=[.!?])\s+/)

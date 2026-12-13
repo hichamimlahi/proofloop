@@ -85,6 +85,10 @@ test('spoken repair explanation is concise and removes paths and verification ch
     buildSpokenExplanation('Fixed the discount calculation with one change in `src/app.js`. All five tests passed and the Docker build succeeded. `applyDiscount` subtracted the percentage as a fixed amount.'),
     'Fixed the discount calculation with one change in the source file.',
   );
+  assert.equal(
+    buildSpokenExplanation(String.raw`Changed one line in [the source file]\(/C:/the source file:15).`),
+    'Changed one line in the source file.',
+  );
   assert.equal(buildSpokenExplanation('All tests passed. Docker build succeeded.'), '');
 });
 
