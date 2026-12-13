@@ -37,11 +37,21 @@ function codexEnvironment() {
 
 function resolveCommand(cmd, args) {
   if (cmd.endsWith('.js')) return [process.execPath, [cmd, ...args]];
+  if (process.platform === 'win32' && cmd === 'codex') {
+    // npm installs a PowerShell/CMD shim on Windows, which child_process.spawn
+    // cannot reliably execute as a bare command. Invoke the CLI entry point.
+    const appData = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    const codexEntry = path.join(appData, 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+    if (fs.existsSync(codexEntry)) return [process.execPath, [codexEntry, ...args]];
+  }
   if (process.platform === 'win32' && cmd.endsWith('.sh')) {
     // These scripts require Linux tools and Docker's WSL integration. Convert
     // Windows paths before passing them to WSL; bash.exe does not do this for
     // arbitrary script/argument paths.
-    const toWslPath = (value) => execFileSync('wsl.exe', ['wslpath', '-a', value], { encoding: 'utf8' }).trim();
+    const toWslPath = (value) => {
+      const inputPath = path.win32.resolve(value).replace(/\\/g, '/');
+      return execFileSync('wsl.exe', ['wslpath', '-a', inputPath], { encoding: 'utf8' }).trim();
+    };
     const wslScript = toWslPath(cmd);
     const wslArgs = args.map((arg, index) => (
       index === 0 && path.win32.isAbsolute(arg) ? toWslPath(arg) : arg
