@@ -288,7 +288,8 @@ async function waitIdle() {
 }
 
 (async () => {
-  const before = (await (await fetch(`${API}/api/runs`)).json()).length;
+  const initialRuns = await (await fetch(`${API}/api/runs`, { headers: { 'X-Demo-Token': TOKEN } })).json();
+  const previousRunIds = new Set(initialRuns.map((run) => run.runId));
   for (let i = 0; i < N; i++) {
     const scenario = scenarios[i % scenarios.length];
     await waitIdle();
@@ -297,7 +298,8 @@ async function waitIdle() {
     console.log(`run ${i + 1}/${N} ${scenario} → HTTP ${r.status}`);
     await sleep(2000); await waitIdle();
   }
-  const runs = (await (await fetch(`${API}/api/runs`)).json()).slice(before);
+  const allRuns = await (await fetch(`${API}/api/runs`, { headers: { 'X-Demo-Token': TOKEN } })).json();
+  const runs = allRuns.filter((run) => !previousRunIds.has(run.runId));
   const ok = runs.filter((r) => r.status === 'success');
   const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : NaN);
   console.log('\n=== RÉSULTATS ===');

@@ -76,7 +76,7 @@ async function runMeasurements({
   const authHeaders = { 'X-Demo-Token': token };
 
   const { data: initialRuns } = await fetchJson(`${api}/api/runs`, { headers: authHeaders });
-  const before = Array.isArray(initialRuns) ? initialRuns.length : 0;
+  const previousRunIds = new Set(Array.isArray(initialRuns) ? initialRuns.map((run) => run.runId) : []);
 
   for (let i = 0; i < count; i++) {
     const scenario = scenarios[i % scenarios.length];
@@ -92,7 +92,7 @@ async function runMeasurements({
   }
 
   const { data: allRuns } = await fetchJson(`${api}/api/runs`, { headers: authHeaders });
-  const runs = Array.isArray(allRuns) ? allRuns.slice(before) : [];
+  const runs = Array.isArray(allRuns) ? allRuns.filter((run) => !previousRunIds.has(run.runId)) : [];
   const metrics = computeMetrics(runs, scenarios);
   log(formatMetrics(metrics));
   return { runs, metrics };

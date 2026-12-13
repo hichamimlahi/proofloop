@@ -158,8 +158,14 @@ app.use(express.json({ limit: '5mb', verify: (req, _res, buf) => { req.rawBody =
 
 let busy = false;   // mutex : un seul run à la fois
 
+function tokenMatches(candidate) {
+  const expected = Buffer.from(process.env.DEMO_TOKEN || '');
+  const provided = Buffer.from(String(candidate || ''));
+  return expected.length >= 32 && expected.length === provided.length && crypto.timingSafeEqual(expected, provided);
+}
 const requireToken = (req, res, next) =>
-  req.get('x-demo-token') === process.env.DEMO_TOKEN ? next() : res.status(401).json({ error: 'unauthorized' });
+  tokenMatches(req.get('x-demo-token')) ? next() : res.status(401).json({ error: 'unauthorized' });
+io.use((socket, next) => tokenMatches(socket.handshake.auth?.token) ? next() : next(new Error('unauthorized')));
 
 const newRunId = () => `run-${Date.now().toString(36)}`;
 
@@ -225,7 +231,7 @@ async function pipeline({ runId, scenario, branch, source }) {
 
 // ---------- Endpoints ----------
 app.get('/api/health', (_req, res) => res.json({ ok: true, busy }));
-app.get('/api/runs', (_req, res) => {
+app.get('/api/runs', requireToken, (_req, res) => {
   try { res.json(JSON.parse(fs.readFileSync(RUNS_FILE, 'utf8'))); } catch { res.json([]); }
 });
 

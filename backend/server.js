@@ -66,6 +66,8 @@ function newRunId() { return 'run-' + Date.now().toString(36) + '-' + crypto.ran
 function saveRun(record) {
   let records = [];
   try { records = JSON.parse(fs.readFileSync(RUNS_FILE, 'utf8')); } catch { /* initialize absent data */ }
+  if (!Array.isArray(records)) records = [];
+  records = records.filter((item) => item && item.runId !== record.runId);
   records.push(record);
   fs.mkdirSync(path.dirname(RUNS_FILE), { recursive: true });
   fs.writeFileSync(RUNS_FILE, JSON.stringify(records.slice(-MAX_RUNS), null, 2));
@@ -74,7 +76,10 @@ function readWebhookDeliveries() {
   try {
     const deliveries = JSON.parse(fs.readFileSync(WEBHOOK_DELIVERIES_FILE, 'utf8'));
     return Array.isArray(deliveries) ? deliveries : [];
-  } catch { return []; }
+  } catch (error) {
+    if (error.code === 'ENOENT') return [];
+    throw error;
+  }
 }
 function rememberWebhookDelivery(deliveryId) {
   const deliveries = readWebhookDeliveries().filter((item) => item && item.id !== deliveryId);
@@ -125,6 +130,10 @@ async function pipeline({ runId, scenario, branch, source }) {
     const pull = await gh.openPr({ repoDir, base: branch, branch: fixBranch, title: 'ProofLoop : correctif (' + scenario + ')', body });
     prUrl = pull.url;
     status = 'success';
+    const persistedAt = Date.now();
+    saveRun({ runId, scenario, source, status, attempts,
+      startedAt: new Date(started).toISOString(), endedAt: new Date(persistedAt).toISOString(),
+      durationSec: Math.round((persistedAt - started) / 100) / 10, prUrl, events });
     emit({ step: 'pr_opened', attempt: result.attempts, status: 'success', prUrl, diff: result.diff, message: 'Pull request opened and waiting for human review' });
   } catch (error) {
     emit({ step: 'failed', status: 'error', message: 'Erreur interne : ' + mask(error.message || error) });
@@ -175,8 +184,10 @@ app.post('/webhook/github', limitWebhook, (req, res) => {
   if (busy) return res.status(409).json({ error: 'busy' });
   const deliveryId = req.get('x-github-delivery') || '';
   if (!/^[A-Za-z0-9-]{1,128}$/.test(deliveryId)) return res.status(400).json({ error: 'missing or invalid delivery id' });
-  if (readWebhookDeliveries().some((item) => item && item.id === deliveryId)) return res.status(202).json({ ignored: 'duplicate delivery' });
-  try { rememberWebhookDelivery(deliveryId); }
+  try {
+    if (readWebhookDeliveries().some((item) => item && item.id === deliveryId)) return res.status(202).json({ ignored: 'duplicate delivery' });
+    rememberWebhookDelivery(deliveryId);
+  }
   catch (error) { return res.status(503).json({ error: 'could not record webhook delivery' }); }
   busy = true;
   const runId = newRunId();
