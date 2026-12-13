@@ -44,7 +44,10 @@ function VoiceReview({ explanation, allowed, prUrl, onDecision }) {
     const utterance = new window.SpeechSynthesisUtterance(
       `Repair summary. ${summary}. The sandbox tests and security checks passed. Do you approve this pull request? Say exactly Approve or Reject.`,
     );
-    utterance.lang = 'en-US';
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find((item) => /^en([_-]|$)/i.test(item.lang)) || voices[0];
+    utterance.lang = voice?.lang || 'en-US';
+    if (voice) utterance.voice = voice;
     utterance.onend = () => {
       setState('listening');
       setMessage('Explanation read. Listening for exactly “Approve” or “Reject”…');
