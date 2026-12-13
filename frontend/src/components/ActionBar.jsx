@@ -2,102 +2,128 @@ import { useEffect, useRef, useState } from 'react';
 import { SCENARIOS } from './IncidentSelector';
 import ConfirmDialog from './ConfirmDialog';
 import Icon from './Icon';
-import { parseVoiceDecision } from '../lib/runData';
+import { buildSpokenExplanation, parseVoiceDecision } from '../lib/runData';
 
-function VoiceReview({ explanation, allowed, onDecisionIntent }) {
+function VoiceReview({ explanation, allowed, prUrl, onDecision }) {
   const [state, setState] = useState('idle');
   const [message, setMessage] = useState('');
   const recognitionRef = useRef(null);
-  const speechSupported = typeof window !== 'undefined'
-    && Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
-  const recognitionSupported = typeof window !== 'undefined'
-    && Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const startedForPrRef = useRef('');
+  const onDecisionRef = useRef(onDecision);
 
-  useEffect(() => () => {
-    window.speechSynthesis?.cancel();
-    recognitionRef.current?.abort();
-  }, []);
+  useEffect(() => { onDecisionRef.current = onDecision; }, [onDecision]);
 
-  function readAndAsk() {
-    if (!allowed || !explanation || !speechSupported) return;
+  useEffect(() => {
+    if (!prUrl || !allowed) {
+      if (prUrl && !allowed) setMessage('Voice decision disabled until tests and the security gate pass.');
+      return undefined;
+    }
+    if (!explanation) {
+      setMessage('Voice decision unavailable because no repair explanation was supplied.');
+      return undefined;
+    }
+    if (startedForPrRef.current === prUrl) return undefined;
+
+    const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!window.speechSynthesis || !window.SpeechSynthesisUtterance || !Recognition) {
+      setMessage('Automatic voice review is not supported by this browser. Use the manual review buttons.');
+      return undefined;
+    }
+
+    startedForPrRef.current = prUrl;
+    let recognition = null;
+    let listenTimer = null;
+    let resultReceived = false;
+    let recognitionError = false;
+    let decisionSubmitted = false;
+    const summary = buildSpokenExplanation(explanation);
+    if (!summary) {
+      setMessage('Voice decision unavailable because no repair explanation was supplied.');
+      return undefined;
+    }
     const utterance = new window.SpeechSynthesisUtterance(
-      `Repair explanation. ${explanation}. Do you approve this solution? Say exactly Approve or Reject.`,
+      `Repair summary. ${summary}. The sandbox tests and security checks passed. Do you approve this pull request? Say exactly Approve or Reject.`,
     );
     utterance.lang = 'en-US';
     utterance.onend = () => {
-      setState('ready');
-      setMessage('Explanation read. Click “Start voice answer”, then say exactly “Approve” or “Reject”.');
+      setState('listening');
+      setMessage('Explanation read. Listening for exactly “Approve” or “Reject”…');
+      // A short pause prevents the microphone from transcribing the end of the spoken question.
+      listenTimer = window.setTimeout(() => {
+        try {
+          recognition = new Recognition();
+          recognition.lang = 'en-US';
+          recognition.continuous = false;
+          recognition.interimResults = false;
+          recognition.maxAlternatives = 1;
+          recognitionRef.current = recognition;
+          recognition.onresult = (event) => {
+            if (decisionSubmitted) return;
+            resultReceived = true;
+            const transcript = event.results?.[0]?.[0]?.transcript || '';
+            const decision = parseVoiceDecision(transcript);
+            if (!decision) {
+              setState('idle');
+              setMessage('Ambiguous response ignored. Use the manual review buttons or start another review.');
+              return;
+            }
+            decisionSubmitted = true;
+            setState('submitting');
+            setMessage(`“${decision === 'approve' ? 'Approve' : 'Reject'}” heard. Sending the decision…`);
+            Promise.resolve(onDecisionRef.current(decision)).then((ok) => {
+              setState(ok ? 'done' : 'error');
+              setMessage(ok
+                ? decision === 'approve' ? 'Approval sent; the pull request was merged.' : 'Rejection sent; the pull request was closed.'
+                : 'The decision failed. Use the manual review buttons to retry.');
+            }).catch(() => {
+              setState('error');
+              setMessage('The decision failed. Use the manual review buttons to retry.');
+            });
+          };
+          recognition.onerror = (event) => {
+            recognitionError = true;
+            setState('error');
+            setMessage(event.error === 'not-allowed'
+              ? 'Microphone permission is required. Allow it in the browser, then use the manual review buttons.'
+              : 'Voice recognition failed. Use the manual review buttons.');
+          };
+          recognition.onend = () => {
+            recognitionRef.current = null;
+            if (!resultReceived && !recognitionError) {
+              setState('idle');
+              setMessage('No clear voice response received. Use the manual review buttons.');
+            }
+          };
+          recognition.start();
+        } catch {
+          recognitionRef.current = null;
+          setState('error');
+          setMessage('Voice recognition could not start. Allow microphone access or use the manual buttons.');
+        }
+      }, 800);
     };
     utterance.onerror = () => {
-      setState('idle');
-      setMessage('Speech playback failed. You can still use the manual buttons.');
+      setState('error');
+      setMessage('Speech playback failed. Use the manual review buttons.');
     };
-    window.speechSynthesis.cancel();
-    setMessage('Reading the repair explanation…');
     setState('speaking');
+    setMessage('Reading the repair explanation aloud…');
+    window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
-  }
 
-  function startListening() {
-    if (!allowed || !recognitionSupported) return;
-    try {
-      const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-      const recognition = new Recognition();
-      recognition.lang = 'en-US';
-      recognition.continuous = false;
-      recognition.interimResults = false;
-      recognition.maxAlternatives = 1;
-      recognitionRef.current = recognition;
-      recognition.onresult = (event) => {
-        const transcript = event.results?.[0]?.[0]?.transcript || '';
-        const decision = parseVoiceDecision(transcript);
-        if (!decision) {
-          setState('idle');
-          setMessage('Response unclear; ignored. Say exactly “Approve” or “Reject”, or use the manual buttons.');
-          return;
-        }
-        if (!allowed) return;
-        setState('idle');
-        setMessage(`“${decision === 'approve' ? 'Approve' : 'Reject'}” heard. Confirm the decision below.`);
-        onDecisionIntent(decision);
-      };
-      recognition.onerror = (event) => {
-        setState('idle');
-        setMessage(event.error === 'not-allowed'
-          ? 'Microphone permission was denied. Use the manual buttons.'
-          : 'Voice recognition failed. Use the manual buttons.');
-      };
-      recognition.onend = () => {
-        recognitionRef.current = null;
-        setState((current) => current === 'listening' ? 'idle' : current);
-      };
-      recognitionRef.current = recognition;
-      recognition.start();
-      setState('listening');
-      setMessage('Listening for exactly “Approve” or “Reject”…');
-    } catch {
+    return () => {
+      window.clearTimeout(listenTimer);
+      window.speechSynthesis.cancel();
+      recognition?.abort();
       recognitionRef.current = null;
-      setState('idle');
-      setMessage('Voice recognition could not start. Use the manual buttons.');
-    }
-  }
+    };
+  }, [allowed, explanation, prUrl]);
 
   return (
     <div className="voice-review">
-      <div className="voice-explanation"><strong>Repair explanation</strong><p>{explanation || 'No repair explanation was supplied.'}</p></div>
+      <div className="voice-explanation"><strong>Repair summary</strong><p>{buildSpokenExplanation(explanation) || 'No repair explanation was supplied.'}</p></div>
       <div className="voice-controls">
-        <button type="button" className="button button-secondary" disabled={!allowed || !explanation || !speechSupported || state === 'speaking' || state === 'listening'} onClick={readAndAsk}>Read and ask</button>
-        {state === 'ready' && (
-          <button type="button" className="button button-secondary" disabled={!allowed || !recognitionSupported} onClick={startListening}>Start voice answer</button>
-        )}
-        {state === 'listening' && <button type="button" className="button button-quiet" onClick={() => recognitionRef.current?.abort()}>Stop listening</button>}
-        <span role="status">{message || (!allowed
-          ? 'Voice review is disabled until the tests and security gate pass.'
-          : !explanation
-            ? 'Voice review is disabled because no repair explanation was supplied.'
-          : !speechSupported || !recognitionSupported
-            ? 'Voice review is not supported by this browser.'
-            : '')}</span>
+        <span role="status">{message || (state === 'listening' ? 'Listening…' : 'Voice review starts automatically when the verified pull request is ready.')}</span>
       </div>
     </div>
   );
@@ -140,14 +166,14 @@ export default function ActionBar({
     return result;
   }
 
-  function requestDecision(action, fromVoice = false) {
+  function requestDecision(action) {
     const approving = action === 'approve';
     setConfirmation({
       action,
       title: approving ? 'Approve and merge?' : 'Reject this repair?',
       confirmLabel: approving ? 'Approve and merge' : 'Reject and close',
       tone: approving ? 'approve' : 'danger',
-      message: `${fromVoice ? `Voice selected ${approving ? 'Approve' : 'Reject'}. ` : ''}${approving
+      message: `${approving
         ? 'Review the pull request and confirm to send approval to the backend; this may merge it.'
         : 'Confirm to send rejection to the backend and close the GitHub pull request.'}`,
     });
@@ -176,7 +202,7 @@ export default function ActionBar({
               <a href={prUrl} target="_blank" rel="noreferrer">Open pull request <Icon name="external" size={13} /></a>
             </div>
           </div>
-          <VoiceReview explanation={repairExplanation} allowed={reviewAllowed} onDecisionIntent={(action) => requestDecision(action, true)} />
+          <VoiceReview explanation={repairExplanation} allowed={reviewAllowed} prUrl={prUrl} onDecision={onDecision} />
           <div className="pr-buttons">
             <button type="button" className="button button-secondary" disabled={decisionBusy || requestBusy} onClick={() => requestDecision('reject')}>Reject</button>
             <button type="button" className="button button-success" disabled={!reviewAllowed || decisionBusy || requestBusy} onClick={() => requestDecision('approve')}>Approve and merge</button>

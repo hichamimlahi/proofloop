@@ -28,6 +28,19 @@ export function parseVoiceDecision(transcript) {
   return null;
 }
 
+export function buildSpokenExplanation(explanation) {
+  const sentences = String(explanation || '')
+    .replace(/`([^`]+)`/g, '$1')
+    .replace(/\b(?:[\w.-]+[\\/])+[\w.-]+\.(?:js|jsx|ts|tsx)\b/gi, 'the source file')
+    .replace(/\b([a-z][A-Za-z]*)([A-Z][A-Za-z]*)\b/g, (_match, first, second) => `${first} ${second.toLowerCase()}`)
+    .replace(/\s+/g, ' ')
+    .split(/(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter((sentence) => sentence && !/\b(?:tests?|docker|build|security gate)\b/i.test(sentence));
+  const summary = sentences[0] || '';
+  return summary.length > 240 ? summary.slice(0, 237).replace(/\s+\S*$/, '') + '…' : summary;
+}
+
 export function canReviewRepair(events = [], prUrl = '', mode = 'live') {
   if (mode !== 'live' || !prUrl) return false;
   const tests = latestEvent(events, (event) => event.step === 'testing');

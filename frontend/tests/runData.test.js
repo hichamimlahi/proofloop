@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyRunEvent,
+  buildSpokenExplanation,
   canReviewRepair,
   calculateMetrics,
   deriveVerification,
@@ -77,6 +78,14 @@ test('voice decisions accept only exact approve or reject commands', () => {
   assert.equal(parseVoiceDecision('I approve'), null);
   assert.equal(parseVoiceDecision('approve or reject'), null);
   assert.equal(parseVoiceDecision(''), null);
+});
+
+test('spoken repair explanation is concise and removes paths and verification chatter', () => {
+  assert.equal(
+    buildSpokenExplanation('Fixed the discount calculation with one change in `src/app.js`. All five tests passed and the Docker build succeeded. `applyDiscount` subtracted the percentage as a fixed amount.'),
+    'Fixed the discount calculation with one change in the source file.',
+  );
+  assert.equal(buildSpokenExplanation('All tests passed. Docker build succeeded.'), '');
 });
 
 test('voice review requires a live PR and successful tests and security gate', () => {
